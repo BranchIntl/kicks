@@ -2,7 +2,14 @@
 
 ## Changes Between 3.4.0 and 3.5.0 (in development)
 
-No (documented) changes yet.
+### No basic.cancel on a Channel That Is Not Open
+
+`Sneakers::Queue#unsubscribe` no longer sends `basic.cancel` when the
+consumer's channel is not open. The broker closes a consumer's channel, for
+example, when a delivery acknowledgement times out. A `basic.cancel` on that
+channel made the broker close the whole connection with
+`CHANNEL_ERROR - expected 'channel.open'`. `unsubscribe` also stops when the
+cancel raises `Bunny::ChannelAlreadyClosed`.
 
 
 ## Changes Between 3.3.0 and 3.4.0 (Jul 31, 2026)

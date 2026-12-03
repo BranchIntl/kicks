@@ -172,3 +172,54 @@ describe Sneakers::Queue do
     end
   end
 end
+
+describe Sneakers::Queue, '#unsubscribe' do
+  before do
+    Sneakers.clear!
+    Sneakers.configure
+
+    @q = Sneakers::Queue.new('downloads', {})
+    @mkchan = Object.new
+    @mkconsumer = Object.new
+    stub(@mkconsumer).consumer_tag { 'ctag-1' }
+    @q.instance_variable_set(:@consumer, @mkconsumer)
+  end
+
+  it 'does not cancel the consumer when its channel is not open' do
+    # The broker closed the channel, or a connection recovery is in progress.
+    stub(@mkchan).open? { false }
+    stub(@mkconsumer).channel { @mkchan }
+    dont_allow(@mkconsumer).cancel
+
+    @q.unsubscribe
+    _(@q.instance_variable_get(:@consumer)).must_be_nil
+  end
+
+  it 'does not cancel the consumer when it has no channel' do
+    stub(@mkconsumer).channel { nil }
+    dont_allow(@mkconsumer).cancel
+
+    @q.unsubscribe
+    _(@q.instance_variable_get(:@consumer)).must_be_nil
+  end
+
+  it 'cancels the consumer when its channel is open' do
+    stub(@mkchan).open? { true }
+    stub(@mkconsumer).channel { @mkchan }
+    cancel_ok = Object.new
+    stub(cancel_ok).consumer_tag { 'ctag-1' }
+    mock(@mkconsumer).cancel { cancel_ok }
+
+    @q.unsubscribe
+    _(@q.instance_variable_get(:@consumer)).must_be_nil
+  end
+
+  it 'stops when the channel closes before the cancel' do
+    stub(@mkchan).open? { true }
+    stub(@mkconsumer).channel { @mkchan }
+    mock(@mkconsumer).cancel { raise Bunny::ChannelAlreadyClosed.new('cannot use a closed channel! Channel id: 1', @mkchan) }
+
+    @q.unsubscribe
+    _(@q.instance_variable_get(:@consumer)).must_be_nil
+  end
+end
