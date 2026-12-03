@@ -69,9 +69,25 @@ class Sneakers::Queue
   def unsubscribe
     return unless @consumer
 
+    # A basic.cancel on a channel that is not open makes the broker close the
+    # whole connection with CHANNEL_ERROR.
+    consumer_channel = @consumer.channel
+    if consumer_channel.nil? || !consumer_channel.open?
+      Sneakers.logger.info "Queue: channel of consumer #{@consumer.consumer_tag} is not open, so the consumer is not cancelled"
+      @consumer = nil
+      return
+    end
+
     # TODO: should we simply close the channel here?
     Sneakers.logger.info("Queue: will try to cancel consumer #{@consumer.inspect}")
-    cancel_ok = @consumer.cancel
+    begin
+      cancel_ok = @consumer.cancel
+    rescue Bunny::ChannelAlreadyClosed => e
+      # The channel closed after the check above.
+      Sneakers.logger.info "Queue: channel of consumer #{@consumer.consumer_tag} closed before the cancel: #{e.message}"
+      @consumer = nil
+      return
+    end
     if cancel_ok
       Sneakers.logger.info "Queue: consumer #{cancel_ok.consumer_tag} cancelled"
       @consumer = nil

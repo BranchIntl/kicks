@@ -155,4 +155,45 @@ describe "integration" do
     end
 
   end
+
+  describe 'unsubscribe after the broker closed the channel' do
+    before :each do
+      skip unless ENV['INTEGRATION']
+    end
+
+    def amqp_url
+      ENV.fetch('INTEGRATION_AMQP_URL') { "amqp://guest:guest@#{compose_or_localhost("rabbitmq")}:5672" }
+    end
+
+    it 'does not cancel the consumer and keeps the connection open' do
+      Sneakers.clear!
+      Sneakers.configure(:amqp => amqp_url)
+      Sneakers.logger.level = Logger::ERROR
+
+      bunny = Bunny.new(amqp_url, :logger => Sneakers.logger)
+      bunny.start
+      queue_name = "integration_#{rand(10**36).to_s(36)}"
+      queue = Sneakers::Queue.new(queue_name, Sneakers::CONFIG.merge(
+        :connection => bunny,
+        :exchange => '',
+        :queue_options => { :durable => false, :auto_delete => true }
+      ))
+      worker = Object.new
+      stub(worker).opts { {} }
+      queue.subscribe(worker)
+
+      # A passive declare of a missing queue makes the broker close only this channel.
+      _(proc { queue.channel.queue_declare("#{queue_name}_missing", :passive => true) }).must_raise Bunny::NotFound
+      _(queue.channel.open?).must_equal false
+
+      queue.unsubscribe
+
+      _(queue.instance_variable_get(:@consumer)).must_be_nil
+      # A round trip on a new channel proves that the broker did not close the connection.
+      bunny.create_channel.close
+      _(bunny.open?).must_equal true
+    ensure
+      bunny.close if bunny && bunny.open?
+    end
+  end
 end
