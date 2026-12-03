@@ -70,9 +70,7 @@ class Sneakers::Queue
     return unless @consumer
 
     # A basic.cancel on a channel that is not open makes the broker close the
-    # whole connection with CHANNEL_ERROR. The broker closes a consumer's
-    # channel, for example, when a delivery acknowledgement times out. Then the
-    # consumer is already gone, so do not send basic.cancel.
+    # whole connection with CHANNEL_ERROR.
     consumer_channel = @consumer.channel
     if consumer_channel.nil? || !consumer_channel.open?
       Sneakers.logger.info "Queue: channel of consumer #{@consumer.consumer_tag} is not open, so the consumer is not cancelled"
